@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,6 +67,7 @@ import com.outlookmanager.app.ui.theme.RedBg
 import com.outlookmanager.app.ui.theme.RedFg
 import com.outlookmanager.app.ui.theme.TextPrimary
 import com.outlookmanager.app.ui.theme.TextSecondary
+import com.outlookmanager.app.web.MailboxRecovery
 import com.outlookmanager.app.web.OutlookWebScripts
 import com.outlookmanager.app.web.PageKind
 import com.outlookmanager.app.web.ProfileManager
@@ -197,7 +199,7 @@ fun MailboxScreen(
             HorizontalDivider(thickness = 0.6.dp, color = DividerColor)
         }
 
-        val banner = computeBanner(account.status, ui.pageKind, account.name, account.displayEmail)
+        val banner = computeBanner(account.status, ui.pageKind, account.name, account.displayEmail, ui.recoveryAttempts)
         if (banner != null) {
             Text(
                 text = banner.first,
@@ -239,15 +241,33 @@ fun MailboxScreen(
                                             callback(OutlookWebScripts.parseProbe(raw))
                                         }
                                     }
+                                    // 未登录时邮箱入口会被 OWA 带到微软宣传页：自动退回登录入口
+                                    viewModel.nextFallbackAfterPageFinished(url)?.let { fallback ->
+                                        wv.loadUrl(fallback)
+                                    }
                                 },
                                 onError = { kind, message -> viewModel.onLoadError(kind, message) },
-                                onRendererGone = { viewModel.onRendererGone() }
+                                onRendererGone = { viewModel.onRendererGone() },
+                                onHttpError = { code, failedUrl ->
+                                    // 旧版 OWA 回跳地址在真机上可能返回 4xx/5xx：自动改走备用邮箱入口
+                                    val next = viewModel.onHttpError(failedUrl, code)
+                                    if (next != null) {
+                                        wv.loadUrl(next)
+                                    }
+                                }
                             )
                             wv.webChromeClient = WebViewSetup.baseChromeClient(account.profileName) { p ->
                                 viewModel.onProgress(p)
                             }
                             webView = wv
-                            wv.loadUrl(WebViewSetup.START_URL)
+                            // 已经持有该账号的微软认证 Cookie：直接进新版邮箱（避免再次经过旧版 OWA 握手）；
+                            // 否则先走微软账号登录入口。
+                            val initialUrl = if (ProfileManager.hasOutlookAuthCookies(account.profileName)) {
+                                WebViewSetup.MAILBOX_HOME_URL
+                            } else {
+                                WebViewSetup.START_URL
+                            }
+                            wv.loadUrl(initialUrl)
                             wv
                         },
                         onRelease = { wv ->
@@ -262,9 +282,19 @@ fun MailboxScreen(
                         message = message,
                         onRetry = {
                             viewModel.clearError()
-                            val target = ui.currentUrl.takeIf { it.startsWith("https://") }
-                                ?: WebViewSetup.START_URL
+                            viewModel.resetRecovery()
+                            val failed = ui.currentUrl
+                            val target = when {
+                                MailboxRecovery.isLegacyOwaHandshake(failed) -> WebViewSetup.MAILBOX_HOME_URL
+                                failed.startsWith("https://") -> failed
+                                else -> WebViewSetup.START_URL
+                            }
                             webView?.loadUrl(target)
+                        },
+                        onRelogin = {
+                            viewModel.clearError()
+                            viewModel.resetRecovery()
+                            webView?.loadUrl(WebViewSetup.START_URL)
                         }
                     )
                 }
@@ -278,6 +308,7 @@ fun MailboxScreen(
             onDismiss = { showClearConfirm = false },
             onConfirm = {
                 showClearConfirm = false
+                viewModel.resetRecovery()
                 viewModel.clearSession {
                     // Cookie 清空后重新加载：会跳到微软登录页
                     webView?.loadUrl(WebViewSetup.START_URL)
@@ -291,12 +322,19 @@ private fun computeBanner(
     status: LoginStatus,
     pageKind: PageKind,
     name: String,
-    email: String
+    email: String,
+    recoveryAttempts: Int
 ): Triple<String, Color, Color>? = when {
     status == LoginStatus.ACCOUNT_MISMATCH -> Triple(
         "疑似登错账号：当前页面显示的账号与「$email」不一致。请点右上角 ⋮ →「清除此账号登录状态」，再重新登录正确账号。",
         RedFg,
         RedBg
+    )
+
+    recoveryAttempts > 0 -> Triple(
+        "登录已完成，但微软的旧版回跳地址打不开；已自动改走备用邮箱入口（第 $recoveryAttempts 次）…",
+        OutlookBlue,
+        Color(0xFFE5F0FA)
     )
 
     pageKind == PageKind.SIGN_IN -> Triple(
@@ -352,7 +390,7 @@ private fun UnsupportedPanel(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ErrorOverlay(message: String, onRetry: () -> Unit) {
+private fun ErrorOverlay(message: String, onRetry: () -> Unit, onRelogin: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -378,6 +416,9 @@ private fun ErrorOverlay(message: String, onRetry: () -> Unit) {
             lineHeight = 19.sp
         )
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onRetry) { Text("重试") }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onRetry) { Text("重试") }
+            OutlinedButton(onClick = onRelogin) { Text("重新登录") }
+        }
     }
 }

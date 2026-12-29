@@ -8,6 +8,7 @@ import com.outlookmanager.app.data.AccountRepository
 import com.outlookmanager.app.data.LoginStatus
 import com.outlookmanager.app.web.LoadErrorKind
 import com.outlookmanager.app.web.LoginDetector
+import com.outlookmanager.app.web.MailboxRecovery
 import com.outlookmanager.app.web.OutlookWebScripts
 import com.outlookmanager.app.web.PageKind
 import com.outlookmanager.app.web.ProfileManager
@@ -26,7 +27,9 @@ data class MailboxUiState(
     /** WebView 实例代号：渲染进程崩溃时 +1，触发重建 */
     val generation: Int = 0,
     val lastProbeTitle: String = "",
-    val identityNote: String? = null
+    val identityNote: String? = null,
+    /** 登录回跳失败后已自动改走备用邮箱入口的次数（0 表示未发生） */
+    val recoveryAttempts: Int = 0
 )
 
 /**
@@ -44,6 +47,12 @@ class MailboxViewModel(
     private val handler = Handler(Looper.getMainLooper())
     private val probeRunnables = mutableListOf<Runnable>()
 
+    /** 已自动改走备用邮箱入口的次数 */
+    private var recoveryAttempts = 0
+
+    /** 是否已经从 OWA 宣传页退回登录入口过（避免来回死循环） */
+    private var promoFallbackUsed = false
+
     /** 每次进入邮箱页时调用：清掉上一次残留的错误与进度。 */
     fun onScreenOpened() {
         cancelProbes()
@@ -60,14 +69,63 @@ class MailboxViewModel(
 
     fun onPageStarted(url: String) {
         cancelProbes()
+        val kind = LoginDetector.classify(url)
+        if (kind == PageKind.SIGN_IN) {
+            // 回到微软登录页：重置恢复计数，方便用户重新登录
+            recoveryAttempts = 0
+            promoFallbackUsed = false
+        }
         _ui.update {
             it.copy(
                 currentUrl = url,
-                pageKind = LoginDetector.classify(url),
+                pageKind = kind,
                 loadError = null,
-                progress = 10
+                progress = 10,
+                recoveryAttempts = recoveryAttempts
             )
         }
+    }
+
+    /**
+     * 主框架收到 HTTP 4xx/5xx 时调用（例如登录完成后旧版 OWA 回跳地址
+     * `/owa/0/?wa=wsignin1.0` 在真机上返回 417）。
+     * @return 需要自动改跳的 URL；null 表示不再自动尝试，应显示错误
+     */
+    fun onHttpError(url: String, statusCode: Int): String? {
+        val next = MailboxRecovery.nextUrlAfterHttpError(url, recoveryAttempts)
+        if (next != null) {
+            recoveryAttempts += 1
+            _ui.update { it.copy(loadError = null, recoveryAttempts = recoveryAttempts) }
+            return next
+        }
+        val host = LoginDetector.hostOf(url) ?: url
+        val message = if (LoginDetector.isMailboxUrl(url)) {
+            "微软邮箱页返回 HTTP $statusCode（$host），已自动尝试备用邮箱入口仍未成功。请点「重试」或稍后再试。"
+        } else {
+            "页面返回 HTTP $statusCode（$host）。请点「重试」或重新登录。"
+        }
+        _ui.update { it.copy(loadError = message, recoveryAttempts = recoveryAttempts) }
+        return null
+    }
+
+    /**
+     * 页面加载完成后的兜底判断：
+     * 未登录时打开邮箱入口，OWA 会跳到 www.microsoft.com 的 Outlook 宣传页（带 deeplink=...），
+     * 此时返回登录入口 URL。
+     */
+    fun nextFallbackAfterPageFinished(url: String): String? {
+        if (MailboxRecovery.isOutlookPromoPage(url) && !promoFallbackUsed) {
+            promoFallbackUsed = true
+            return WebViewSetup.START_URL
+        }
+        return null
+    }
+
+    /** 用户点「重试 / 重新登录」时重置恢复计数，重新走一遍完整策略。 */
+    fun resetRecovery() {
+        recoveryAttempts = 0
+        promoFallbackUsed = false
+        _ui.update { it.copy(recoveryAttempts = 0) }
     }
 
     fun onPageFinished(

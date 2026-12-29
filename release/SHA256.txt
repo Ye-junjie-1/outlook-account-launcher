@@ -1,3 +1,13 @@
+# Outlook 管家 release APK 校验信息（v1.1.0 当前版本）
+fileName=OutlookManager-v1.1.0.apk
+sizeBytes=6752915
+sha256=98FFE17DC7794BD7BE1C6680E8A89582241CDE3B2396EEB8D23A37F676E9253E
+versionCode=2
+versionName=1.1.0
+signer=CN=Outlook Manager (release keystore, APK Signature Scheme v1/v2/v3 verified by apksigner)
+signed=true
+
+# 上一版本（v1.0.0，保留作对照）
 fileName=OutlookManager-v1.0.0.apk
 sizeBytes=6752915
 sha256=4A87F1048871979A39A4AF0D8874977FA79204946231459B37CC252A1E1EF9F3

@@ -11,6 +11,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,7 +34,7 @@ object WebViewSetup {
         "https://login.live.com/login.srf?wa=wsignin1.0&rpsnv=13&rver=7.5.6634.0&wp=MBI_SSL" +
             "&wreply=https%3a%2f%2foutlook.live.com%2fmail%2f0%2f&id=292841"
 
-    /** 登录成功后微软回跳的邮箱地址（仅用于展示与诊断）。 */
+    /** 登录成功后微软会回跳的邮箱地址；同时用于旧版 OWA 回跳失败后的自动恢复入口。 */
     const val MAILBOX_HOME_URL = "https://outlook.live.com/mail/0/"
 
     /**
@@ -91,7 +92,8 @@ object WebViewSetup {
         onPageStarted: (String) -> Unit,
         onPageFinished: (String) -> Unit,
         onError: (LoadErrorKind, String) -> Unit,
-        onRendererGone: () -> Unit
+        onRendererGone: () -> Unit,
+        onHttpError: (Int, String) -> Unit = { _, _ -> }
     ): WebViewClient = object : WebViewClient() {
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -124,6 +126,18 @@ object WebViewSetup {
         ) {
             if (request.isForMainFrame) {
                 onError(LoadErrorKind.NETWORK, "网络错误（${error.errorCode}）：${error.description}")
+            }
+        }
+
+        override fun onReceivedHttpError(
+            view: WebView,
+            request: WebResourceRequest,
+            errorResponse: WebResourceResponse
+        ) {
+            // 主框架收到 HTTP 4xx/5xx（例如旧版 OWA 握手地址返回 417 且响应体为空时）：
+            // 交给上层决定是否改走备用邮箱入口，避免直接停在 WebView 的默认错误页。
+            if (request.isForMainFrame) {
+                onHttpError(errorResponse.statusCode, request.url.toString())
             }
         }
 
