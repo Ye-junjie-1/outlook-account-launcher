@@ -1,0 +1,5 @@
+fileName=OutlookManager-v1.0.0.apk
+sizeBytes=6752915
+sha256=4A87F1048871979A39A4AF0D8874977FA79204946231459B37CC252A1E1EF9F3
+signer=CN=Outlook Manager (release keystore, APK Signature Scheme v1/v2/v3 verified by apksigner)
+signed=true

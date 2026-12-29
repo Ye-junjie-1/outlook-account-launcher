@@ -1,0 +1,20 @@
+# Gradle / Android Studio
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 本机配置与私密签名文件（不要提交）
+local.properties
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# OS
+.DS_Store
+Thumbs.db

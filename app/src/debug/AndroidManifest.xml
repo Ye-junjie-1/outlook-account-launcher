@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 仅 Debug 包存在的测试宿主 Activity：供仪器化测试验证真实 WebView 的 Profile 隔离 -->
+        <activity
+            android:name=".debug.TestWebViewActivity"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,57 @@
+== 测试环境 ==
+Android 15 (API 35) | Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
+
+=== SecurityAtRestTest（Keystore 加密落盘） ===
+
+com.outlookmanager.app.SecurityAtRestTest:.
+
+Time: 0.14
+
+OK (1 test)
+
+
+=== WebViewProfileE2ETest（真实 WebView + 微软登录页 + 两账号 Cookie 隔离） ===
+
+com.outlookmanager.app.WebViewProfileE2ETest:.
+
+Time: 8.931
+
+OK (1 test)
+
+
+=== T1PersistenceWriteTest（进程 1：真实 WebView 写 Cookie） ===
+
+com.outlookmanager.app.T1PersistenceWriteTest:.
+
+Time: 9.378
+
+OK (1 test)
+
+
+=== T2PersistenceReadTest（全新进程 2：重启后读取 Cookie） ===
+
+com.outlookmanager.app.T2PersistenceReadTest:.
+
+Time: 0.022
+
+OK (1 test)
+
+
+=== ProfileIsolationTest（3 Profile 隔离 / 清除单账号不影响他人） ===
+
+com.outlookmanager.app.ProfileIsolationTest:.
+
+Time: 1.01
+
+OK (1 test)
+
+
+=== AccountUiTest（3 个 Compose UI 用例：CRUD/搜索/分组/排序/移动/删除 + 48 账号滚动 + 状态显示） ===
+
+com.outlookmanager.app.AccountUiTest:...
+
+Time: 36.662
+
+OK (3 tests)
+
+
